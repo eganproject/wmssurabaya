@@ -23,6 +23,8 @@ use Illuminate\Validation\ValidationException;
 
 class QcScanController extends Controller
 {
+    private const INSTANT_QUEUE_DAYS = 7;
+
     public function current()
     {
         return response()->json([
@@ -108,6 +110,50 @@ class QcScanController extends Controller
             'items' => $items,
             'already_scanned' => $alreadyScanned,
             'is_complete' => $isComplete,
+        ]);
+    }
+
+    /**
+     * Queue for the "Pesanan Instan" tab: active orders imported without a tracking number that
+     * have not finished QC yet, from the last few upload days. Read-only.
+     */
+    public function instantQueue()
+    {
+        $since = now()->subDays(self::INSTANT_QUEUE_DAYS - 1)->toDateString();
+        $base = Resi::query()
+            ->where(fn ($q) => $q->whereNull('status')->orWhere('status', '<>', 'canceled'))
+            ->where(fn ($q) => $q->whereNull('no_resi')->orWhere('no_resi', ''))
+            ->whereDate('tanggal_upload', '>=', $since);
+
+        $waitingResi = (clone $base)
+            ->whereHas('qcScan', fn ($q) => $q->where('status', 'completed'))
+            ->count();
+
+        $rows = (clone $base)
+            ->whereDoesntHave('qcScan', fn ($q) => $q->where('status', 'completed'))
+            ->with(['details:id,resi_id,sku,qty', 'kurir:id,name', 'store:id,name', 'qcScan.scanner:id,name'])
+            ->orderBy('tanggal_upload')
+            ->orderBy('id')
+            ->limit(200)
+            ->get();
+
+        return response()->json([
+            'since' => $since,
+            'waiting_resi' => $waitingResi,
+            'data' => $rows->map(fn (Resi $resi) => [
+                'id' => $resi->id,
+                'id_pesanan' => $resi->id_pesanan,
+                'toko' => $resi->store?->name ?? '-',
+                'kurir' => $resi->kurir?->name ?? '-',
+                'sku' => $resi->details
+                    ->groupBy('sku')
+                    ->map(fn ($items, $sku) => $sku.' ('.$items->sum('qty').')')
+                    ->values()
+                    ->implode(', '),
+                'tanggal_upload' => $resi->tanggal_upload?->format('Y-m-d'),
+                'in_progress_by' => $resi->qcScan ? ($resi->qcScan->scanner?->name ?? 'petugas lain') : null,
+                'mine' => $resi->qcScan ? (int) $resi->qcScan->scanned_by === (int) auth()->id() : false,
+            ])->values(),
         ]);
     }
 

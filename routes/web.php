@@ -106,6 +106,7 @@ Route::middleware('auth')->prefix('qc')->as('qc.')->group(function () {
     Route::post('/scan-item', [QcScanController::class, 'scanItem'])->name('scan-item');
     Route::get('/resi-lookup', [QcScanController::class, 'lookupResi'])->name('resi-lookup');
     Route::post('/resi-record', [QcScanController::class, 'recordResi'])->name('resi-record');
+    Route::get('/instant-queue', [QcScanController::class, 'instantQueue'])->name('instant-queue');
 });
 
 Route::middleware('auth')->prefix('opname')->as('opname.')->group(function () {

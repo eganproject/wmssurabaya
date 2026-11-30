@@ -33,6 +33,7 @@ class QcScanInputController extends Controller
                 // Resi lookup & record for QC scan flow
                 'qcResiLookup'  => route('qc.resi-lookup'),
                 'qcResiRecord'  => route('qc.resi-record'),
+                'qcInstantQueue' => route('qc.instant-queue'),
             ],
         ]);
     }
