@@ -6,6 +6,7 @@
 @php
     use App\Support\Permission as Perm;
     $canCreate = Perm::can(auth()->user(), 'admin.inventory.resi-import.index', 'create');
+    $canUpdate = Perm::can(auth()->user(), 'admin.inventory.resi-import.index', 'update');
 @endphp
 
 @section('content')
@@ -55,56 +56,42 @@
     </div>
     <div class="card-body py-6">
         <div class="text-muted fs-7">
-            Header wajib: <strong>ID Pesanan</strong>, <strong>SKU</strong>, <strong>Jumlah</strong>, <strong>Tanggal Pembuatan</strong>.
-            <strong>AWB/No. Tracking</strong>, <strong>Kurir</strong>, dan <strong>Catatan Pembeli</strong> opsional.
+            Header wajib: <strong>ID Pesanan</strong>, <strong>SKU</strong>, <strong>Jumlah</strong>.
+            <strong>Tanggal Pembuatan</strong>, <strong>AWB/No. Tracking</strong>, <strong>Kurir</strong>, dan <strong>Catatan Pembeli</strong> opsional.
         </div>
         <div class="text-muted fs-7 mt-2">
-            Format tanggal akan dibaca otomatis (string atau tanggal Excel).
+            Format tanggal akan dibaca otomatis (string atau tanggal Excel). Tanpa Tanggal Pembuatan, tanggal diambil dari <strong>Kirim Sebelum</strong> atau tanggal upload.
+            Pesanan tanpa no resi (mis. pesanan instan) bisa diisi resinya nanti di tab <strong>Input Resi</strong>.
         </div>
     </div>
 </div>
 
-<div class="card mt-8">
-    <div class="card-header border-0 pt-6">
-        <div class="card-title">
-            <div class="fw-bold">Batch Import Resi</div>
-        </div>
-        <div class="card-toolbar">
-            <button type="button" class="btn btn-light" id="btn_refresh_batches">Refresh Batch</button>
-        </div>
-    </div>
-    <div class="card-body py-6">
-        <div class="table-responsive">
-            <table class="table align-middle table-row-dashed fs-6 gy-4">
-                <thead>
-                    <tr class="text-start text-gray-400 fw-bolder fs-7 text-uppercase gs-0">
-                        <th>Batch</th>
-                        <th>File</th>
-                        <th>Upload</th>
-                        <th>Jumlah Resi</th>
-                        <th>Detail SKU</th>
-                        <th>Status</th>
-                        <th class="text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="batch_body">
-                    <tr>
-                        <td colspan="7" class="text-center text-muted py-6">Memuat batch...</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        <div class="d-flex align-items-center justify-content-between mt-3 flex-wrap gap-3" id="batch_pagination" style="display:none;">
-            <div class="text-muted" id="batch_page_summary"></div>
-            <div class="btn-group">
-                <button type="button" class="btn btn-sm btn-light" id="batch_prev">&larr; Sebelumnya</button>
-                <button type="button" class="btn btn-sm btn-light" id="batch_next">Berikutnya &rarr;</button>
-            </div>
-        </div>
+<div class="card mt-8 mb-6">
+    <div class="card-body py-3">
+        <ul class="nav nav-tabs nav-line-tabs nav-line-tabs-2x border-transparent fw-bold" role="tablist" id="resi_import_tabs">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#resi_tab_list" type="button" role="tab" id="resi_tab_list_btn">
+                    <i class="fa-solid fa-list me-2"></i>Daftar Resi
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#resi_tab_batch" type="button" role="tab" id="resi_tab_batch_btn">
+                    <i class="fa-solid fa-layer-group me-2"></i>Batch Import
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#resi_tab_awb" type="button" role="tab" id="resi_tab_awb_btn">
+                    <i class="fa-solid fa-barcode me-2"></i>Input Resi
+                    <span class="badge badge-light-warning ms-2 d-none" id="awb_tab_count">0</span>
+                </button>
+            </li>
+        </ul>
     </div>
 </div>
 
-<div class="card mt-8">
+<div class="tab-content">
+<div class="tab-pane fade show active" id="resi_tab_list" role="tabpanel">
+<div class="card">
     <div class="card-header border-0 pt-6">
         <div class="card-title">
             <div class="d-flex align-items-center position-relative my-1">
@@ -168,6 +155,54 @@
         </div>
     </div>
 </div>
+</div>
+
+<div class="tab-pane fade" id="resi_tab_batch" role="tabpanel">
+<div class="card">
+    <div class="card-header border-0 pt-6">
+        <div class="card-title">
+            <div class="fw-bold">Batch Import Resi</div>
+        </div>
+        <div class="card-toolbar">
+            <button type="button" class="btn btn-light" id="btn_refresh_batches">Refresh Batch</button>
+        </div>
+    </div>
+    <div class="card-body py-6">
+        <div class="table-responsive">
+            <table class="table align-middle table-row-dashed fs-6 gy-4">
+                <thead>
+                    <tr class="text-start text-gray-400 fw-bolder fs-7 text-uppercase gs-0">
+                        <th>Batch</th>
+                        <th>File</th>
+                        <th>Upload</th>
+                        <th>Jumlah Resi</th>
+                        <th>Detail SKU</th>
+                        <th>Status</th>
+                        <th class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="batch_body">
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-6">Memuat batch...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="d-flex align-items-center justify-content-between mt-3 flex-wrap gap-3" id="batch_pagination" style="display:none;">
+            <div class="text-muted" id="batch_page_summary"></div>
+            <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-light" id="batch_prev">&larr; Sebelumnya</button>
+                <button type="button" class="btn btn-sm btn-light" id="batch_next">Berikutnya &rarr;</button>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="resi_tab_awb" role="tabpanel">
+    @include('admin.inventory.resi-import.partials.awb-tab')
+</div>
+</div>
 
 @if($canCreate)
     <div class="modal fade" id="modal_import_resi" tabindex="-1" aria-hidden="true">
@@ -191,7 +226,7 @@
                             <li><strong>ID Pesanan</strong> (wajib)</li>
                             <li><strong>SKU</strong> (wajib)</li>
                             <li><strong>Jumlah</strong> (wajib)</li>
-                            <li><strong>Tanggal Pembuatan</strong> (wajib)</li>
+                            <li><strong>Tanggal Pembuatan</strong> (opsional, jika kosong pakai <strong>Kirim Sebelum</strong> atau tanggal upload)</li>
                             <li><strong>AWB/No. Tracking</strong> (opsional)</li>
                             <li><strong>Kurir</strong> (opsional)</li>
                             <li><strong>Catatan Pembeli</strong> (opsional)</li>
@@ -869,6 +904,8 @@
         const reloadTable = () => {
             if (labelDateEl) labelDateEl.textContent = filterDateEl?.value || todayStr || '';
             dt?.ajax?.reload();
+            // Lets the Input Resi tab refresh its list and count after imports, cancels and deletes.
+            document.dispatchEvent(new CustomEvent('resi-import:changed'));
         };
 
         filterApplyBtn?.addEventListener('click', reloadTable);

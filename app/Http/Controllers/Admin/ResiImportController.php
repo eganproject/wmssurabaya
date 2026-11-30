@@ -1221,7 +1221,7 @@ class ResiImportController extends Controller
             return [[], []];
         }
 
-        $stores = Store::query()->get(['id', 'name'])
+        $stores = Store::query()->get(['id', 'name'])->toBase()
             ->mapWithKeys(fn (Store $store) => [mb_strtolower(trim($store->name)) => (int) $store->id]);
         $created = [];
         foreach ($names as $name) {
