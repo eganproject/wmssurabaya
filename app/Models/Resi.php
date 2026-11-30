@@ -58,6 +58,11 @@ class Resi extends Model
         return $this->belongsTo(Kurir::class, 'kurir_id');
     }
 
+    public function qcScan()
+    {
+        return $this->hasOne(QcScanResi::class, 'resi_id');
+    }
+
     public function store()
     {
         return $this->belongsTo(Store::class, 'store_id');

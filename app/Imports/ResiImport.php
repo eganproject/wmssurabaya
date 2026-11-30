@@ -19,8 +19,9 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
         'id_pesanan',
         'sku',
         'jumlah',
-        'tanggal_pembuatan',
     ];
+    public bool $hasCreatedDateHeader = false;
+    public bool $hasShipBeforeHeader = false;
 
     public function collection(Collection $rows)
     {
@@ -35,12 +36,14 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
         $headers = array_map(fn ($h) => $this->normalizeKey((string) $h), $headersRaw);
         $this->hasBuyerNotesHeader = in_array('catatan_pembeli', $headers, true);
         $this->hasStoreHeader = in_array('toko', $headers, true);
+        $this->hasCreatedDateHeader = in_array('tanggal_pembuatan', $headers, true);
+        $this->hasShipBeforeHeader = in_array('kirim_sebelum', $headers, true);
         $missing = array_diff($this->requiredHeaders, $headers);
         if (!empty($missing)) {
             $detected = implode(', ', array_filter($headers));
             throw ValidationException::withMessages([
-                'file' => 'Header wajib: ID Pesanan, SKU, Jumlah, Tanggal Pembuatan. '
-                    .'AWB/No. Tracking, Kurir, dan Toko opsional. Pastikan header berada di baris pertama. '
+                'file' => 'Header wajib: ID Pesanan, SKU, Jumlah. '
+                    .'Tanggal Pembuatan, AWB/No. Tracking, Kurir, dan Toko opsional. Pastikan header berada di baris pertama. '
                     .($detected !== '' ? 'Header terdeteksi: '.$detected : ''),
             ]);
         }
@@ -62,7 +65,7 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
                 : '';
             $sku = trim((string) ($rowData['sku'] ?? ''));
             $qty = $this->parseQty($rowData['jumlah'] ?? null);
-            $tanggalPesanan = trim((string) ($rowData['tanggal_pembuatan'] ?? ''));
+            $tanggalPesanan = $this->resolveOrderDate($rowData);
 
             // Marketplace exports merge cells over the rows of one order, and merged cells are
             // read as empty after the first row. A row with no ID Pesanan therefore continues
@@ -82,7 +85,9 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
             }
 
             if ($idPesanan === '' || $sku === '' || $tanggalPesanan === '') {
-                $errors[] = "Baris {$rowIndex}: ID Pesanan, SKU, dan Tanggal Pembuatan wajib diisi";
+                $errors[] = $this->hasCreatedDateHeader
+                    ? "Baris {$rowIndex}: ID Pesanan, SKU, dan Tanggal Pembuatan wajib diisi"
+                    : "Baris {$rowIndex}: ID Pesanan dan SKU wajib diisi";
                 continue;
             }
 
@@ -153,6 +158,43 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
         }
     }
 
+    /**
+     * Order date for a row. Files with a Tanggal Pembuatan column keep using it (and still require
+     * it per row, as before). Packing lists without it (instant orders) fall back to Kirim Sebelum,
+     * then to the upload date, so they can be imported as they come from the marketplace.
+     */
+    private function resolveOrderDate(array $rowData)
+    {
+        if ($this->hasCreatedDateHeader) {
+            return trim((string) ($rowData['tanggal_pembuatan'] ?? ''));
+        }
+        if ($this->hasShipBeforeHeader) {
+            $shipBefore = $this->dateValue($rowData['kirim_sebelum'] ?? null);
+            if ($shipBefore !== '') {
+                return $shipBefore;
+            }
+        }
+
+        return now()->toDateString();
+    }
+
+    private function dateValue($raw)
+    {
+        if ($raw === null) {
+            return '';
+        }
+        if (is_numeric($raw)) {
+            return $raw;
+        }
+        $value = trim((string) $raw);
+        // Marketplace exports write day-first dates such as "30-11-2026 10:48".
+        if (preg_match('/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})(?:\s.*)?$/', $value, $m)) {
+            return sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
+        }
+
+        return $value;
+    }
+
     private function parseQty($raw): int
     {
         if ($raw === null || $raw === '') {
@@ -190,6 +232,9 @@ class ResiImport implements ToCollection, WithHeadingRow, SkipsEmptyRows
         }
         if (in_array($key, ['kurir', 'courier', 'ekspedisi', 'expedisi', 'jasa_kurir'], true)) {
             return 'kurir';
+        }
+        if (in_array($key, ['kirim_sebelum', 'ship_before', 'ship_by'], true)) {
+            return 'kirim_sebelum';
         }
         if (in_array($key, ['catatan_pembeli', 'buyer_note', 'buyer_notes', 'buyer_remark', 'buyer_remarks', 'customer_note', 'customer_notes'], true)) {
             return 'catatan_pembeli';

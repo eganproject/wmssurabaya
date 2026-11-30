@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\StockTransferController;
 use App\Http\Controllers\Admin\WarehouseController;
 use App\Http\Controllers\Admin\DamagedGoodsController;
 use App\Http\Controllers\Admin\DamagedAllocationController;
+use App\Http\Controllers\Admin\ResiAwbController;
 use App\Http\Controllers\Admin\ResiImportController;
 use App\Http\Controllers\Admin\PickerTransitController;
 use App\Http\Controllers\Admin\PickingListController;
@@ -264,6 +265,10 @@ Route::middleware(['auth', 'verified', 'menu.permission'])->prefix('admin')->as(
         Route::get('/resi-import/template', [ResiImportController::class, 'template'])->name('resi-import.template');
         Route::post('/resi-import/cancel', [ResiImportController::class, 'cancel'])->name('resi-import.cancel');
         Route::post('/resi-import/uncancel', [ResiImportController::class, 'uncancel'])->name('resi-import.uncancel');
+        Route::get('/resi-import/awb/data', [ResiAwbController::class, 'data'])->name('resi-import.awb.data');
+        Route::get('/resi-import/awb/template', [ResiAwbController::class, 'template'])->name('resi-import.awb.template');
+        Route::post('/resi-import/awb/import', [ResiAwbController::class, 'import'])->name('resi-import.awb.import');
+        Route::post('/resi-import/awb/{resi}', [ResiAwbController::class, 'update'])->name('resi-import.awb.update');
 
         // Picker Transit
         Route::get('/picker-transit', [PickerTransitController::class, 'index'])->name('picker-transit.index');
