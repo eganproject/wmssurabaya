@@ -14,6 +14,50 @@
         display: grid;
         gap: 12px;
     }
+    .qc-mode-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 4px;
+        border-radius: 14px;
+        background: #f1f5f9;
+        border: 1px solid var(--border);
+    }
+    .qc-mode-tabs button {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 8px;
+        font-size: 13px;
+        font-weight: 800;
+        background: transparent;
+        color: var(--muted);
+    }
+    .qc-mode-tabs button.active {
+        background: #fff;
+        color: #0f172a;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+    .qc-mode-tabs .count {
+        display: inline-block;
+        min-width: 18px;
+        margin-left: 4px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #fef3c7;
+        color: #92400e;
+        font-size: 11px;
+    }
+    .instant-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 0;
+        border-bottom: 1px dashed var(--border);
+    }
+    .instant-row:last-child {
+        border-bottom: 0;
+    }
     .section-title {
         font-weight: 800;
         margin-bottom: 6px;
@@ -251,9 +295,13 @@
     </div>
 
     <div class="qc-phase active" id="phase_resi">
+        <div class="qc-mode-tabs" id="qc_mode_tabs" role="tablist">
+            <button type="button" class="active" data-qc-mode="regular" role="tab">Resi Reguler</button>
+            <button type="button" data-qc-mode="instant" role="tab">Pesanan Instan<span class="count" id="instant_tab_count" style="display:none;">0</span></button>
+        </div>
         <div class="card">
-            <div class="section-title">Scan Resi</div>
-            <div class="muted">Scan No Resi atau ID Pesanan terlebih dahulu. Daftar SKU akan muncul setelah resi valid.</div>
+            <div class="section-title" id="resi_section_title">Scan Resi</div>
+            <div class="muted" id="resi_section_hint">Scan No Resi atau ID Pesanan terlebih dahulu. Daftar SKU akan muncul setelah resi valid.</div>
             <div class="scan-actions">
                 <select class="input" id="resi_type">
                     <option value="no_resi">No Resi</option>
@@ -270,6 +318,17 @@
                 </div>
             </div>
             <div class="status-line" id="resi_status">Siap scan resi.</div>
+        </div>
+
+        <div class="card" id="instant_queue_card" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;">
+                <div style="font-weight:800;">Antrean Pesanan Instan</div>
+                <button type="button" class="scan-btn" id="btn_refresh_instant">Refresh</button>
+            </div>
+            <div class="muted" style="margin-bottom:6px;">Belum selesai QC (7 hari terakhir). Sudah QC menunggu resi: <strong id="instant_waiting">0</strong></div>
+            <div id="instant_queue_list">
+                <div class="muted">Memuat antrean...</div>
+            </div>
         </div>
 
         <div class="card">
@@ -361,6 +420,7 @@
         itemNames: {},
         scanTarget: 'resi',
         completionTimer: null,
+        mode: 'regular',
     };
 
     const el = {
@@ -518,7 +578,8 @@
             el.resiCode.value = '';
             el.skuCode.value = '';
             el.skuQty.value = '1';
-            setStatus(el.resiStatus, 'Siap scan resi.');
+            setStatus(el.resiStatus, state.mode === 'instant' ? 'Siap scan ID Pesanan instan.' : 'Siap scan resi.');
+            if (state.mode === 'instant') loadInstantQueue();
         } else {
             setStatus(el.skuStatus, 'Siap scan SKU.');
         }
@@ -597,9 +658,79 @@
         renderSession();
     }
 
+    const QC_MODE_KEY = 'qc_scan_mode';
+    const modeEl = {
+        tabs: document.querySelectorAll('#qc_mode_tabs [data-qc-mode]'),
+        title: document.getElementById('resi_section_title'),
+        hint: document.getElementById('resi_section_hint'),
+        queueCard: document.getElementById('instant_queue_card'),
+        queueList: document.getElementById('instant_queue_list'),
+        waiting: document.getElementById('instant_waiting'),
+        tabCount: document.getElementById('instant_tab_count'),
+        btnRefresh: document.getElementById('btn_refresh_instant'),
+    };
+
+    function setQcMode(mode, persist = true) {
+        state.mode = mode === 'instant' ? 'instant' : 'regular';
+        const instant = state.mode === 'instant';
+        modeEl.tabs.forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-qc-mode') === state.mode));
+        el.resiType.style.display = instant ? 'none' : '';
+        modeEl.queueCard.style.display = instant ? '' : 'none';
+        modeEl.title.textContent = instant ? 'Scan Pesanan Instan' : 'Scan Resi';
+        modeEl.hint.textContent = instant
+            ? 'Pesanan instan belum punya no resi. Scan atau ketik ID Pesanan. Setelah QC, no resi diisi admin.'
+            : 'Scan No Resi atau ID Pesanan terlebih dahulu. Daftar SKU akan muncul setelah resi valid.';
+        el.resiCode.placeholder = instant ? 'Scan ID Pesanan lalu Enter' : 'Scan resi lalu Enter';
+        el.btnLoadResi.textContent = instant ? 'Muat Pesanan' : 'Muat Resi';
+        if (persist) {
+            try { localStorage.setItem(QC_MODE_KEY, state.mode); } catch {}
+        }
+        if (state.phase === 'resi') {
+            el.resiCode.value = '';
+            setStatus(el.resiStatus, instant ? 'Siap scan ID Pesanan instan.' : 'Siap scan resi.');
+            setTimeout(focusActive, 50);
+        }
+        if (instant) loadInstantQueue();
+    }
+
+    async function loadInstantQueue() {
+        if (!routes.qcInstantQueue) return;
+        try {
+            const json = await fetchJson(routes.qcInstantQueue);
+            const rows = Array.isArray(json?.data) ? json.data : [];
+            modeEl.waiting.textContent = json?.waiting_resi ?? 0;
+            modeEl.tabCount.textContent = rows.length;
+            modeEl.tabCount.style.display = rows.length ? '' : 'none';
+            if (!rows.length) {
+                modeEl.queueList.innerHTML = '<div class="muted">Tidak ada pesanan instan yang menunggu QC.</div>';
+                return;
+            }
+            modeEl.queueList.innerHTML = rows.map(row => {
+                const busyOther = row.in_progress_by && !row.mine;
+                const status = row.in_progress_by
+                    ? `<div class="muted" style="color:#2563eb;">Sedang QC: ${esc(row.mine ? 'kamu' : row.in_progress_by)}</div>`
+                    : '';
+                const action = busyOther
+                    ? ''
+                    : `<button type="button" class="scan-btn btn-qc-instant" data-id-pesanan="${esc(row.id_pesanan)}">${row.mine ? 'Lanjut' : 'QC'}</button>`;
+                return `<div class="instant-row">
+                    <div style="min-width:0;">
+                        <strong class="resi-code" style="word-break:break-all;">${esc(row.id_pesanan)}</strong>
+                        <div class="muted">${esc(row.toko)} • ${esc(row.kurir)}</div>
+                        <div class="muted" style="word-break:break-word;">${esc(row.sku || '-')}</div>
+                        ${status}
+                    </div>
+                    <div>${action}</div>
+                </div>`;
+            }).join('');
+        } catch (error) {
+            modeEl.queueList.innerHTML = '<div class="muted">Gagal memuat antrean.</div>';
+        }
+    }
+
     async function lookupResi() {
         if (state.busy) return;
-        const type = el.resiType.value || 'no_resi';
+        const type = state.mode === 'instant' ? 'id_pesanan' : (el.resiType.value || 'no_resi');
         const code = (el.resiCode.value || '').trim();
         if (!code) {
             setStatus(el.resiStatus, 'Kode resi kosong. Scan ulang.', 'warn');
@@ -619,8 +750,13 @@
                 qty: Number(item.qty || 0),
                 scanned_qty: Number(item.scanned_qty || 0),
             }));
-            el.dispNoResi.textContent = state.resi.no_resi || '-';
-            el.dispIdPesanan.textContent = `ID Pesanan: ${state.resi.id_pesanan || '-'}`;
+            if (state.resi.no_resi) {
+                el.dispNoResi.textContent = state.resi.no_resi;
+                el.dispIdPesanan.textContent = `ID Pesanan: ${state.resi.id_pesanan || '-'}`;
+            } else {
+                el.dispNoResi.textContent = state.resi.id_pesanan || '-';
+                el.dispIdPesanan.textContent = 'Pesanan instan • belum ada no resi';
+            }
             el.dispMeta.textContent = `${state.resi.tanggal_pesanan || '-'} • ${state.resi.kurir_name || '-'}`;
 
             if (json.already_scanned && json.is_complete) {
@@ -698,8 +834,13 @@
             el.skuQty.value = '1';
             const { total, done } = progress();
             if (total > 0 && done === total) {
-                setStatus(el.skuStatus, `Resi ${state.resi?.no_resi || '-'} selesai. Siapkan resi berikutnya.`, 'ok');
-                toast('success', 'Resi Selesai', 'Halaman kembali ke scan resi.', 1800);
+                if (!state.resi?.no_resi) {
+                    setStatus(el.skuStatus, `Pesanan ${state.resi?.id_pesanan || '-'} selesai QC. Status: menunggu no resi.`, 'ok');
+                    toast('success', 'Pesanan Instan Selesai QC', 'Menunggu no resi dari admin.', 2200);
+                } else {
+                    setStatus(el.skuStatus, `Resi ${state.resi?.no_resi || '-'} selesai. Siapkan resi berikutnya.`, 'ok');
+                    toast('success', 'Resi Selesai', 'Halaman kembali ke scan resi.', 1800);
+                }
                 await beep('ok');
                 state.completionTimer = setTimeout(() => goPhase('resi'), 900);
                 return;
@@ -923,6 +1064,22 @@
         setTimeout(focusActive, 20);
     });
 
+    modeEl.tabs.forEach(btn => btn.addEventListener('click', () => {
+        if (state.phase !== 'resi' || state.busy) return;
+        setQcMode(btn.getAttribute('data-qc-mode'));
+    }));
+    modeEl.btnRefresh.addEventListener('click', loadInstantQueue);
+    modeEl.queueList.addEventListener('click', async event => {
+        const btn = event.target.closest('.btn-qc-instant');
+        if (!btn || state.busy) return;
+        el.resiCode.value = btn.getAttribute('data-id-pesanan') || '';
+        await lookupResi();
+    });
+
     refreshSession().catch(() => {});
+    let savedMode = 'regular';
+    try { savedMode = localStorage.getItem(QC_MODE_KEY) || 'regular'; } catch {}
+    setQcMode(savedMode, false);
     goPhase('resi');
+    if (state.mode !== 'instant') loadInstantQueue();
 </script>

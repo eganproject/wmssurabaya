@@ -42,6 +42,7 @@ class PickerSessionController extends Controller
                 'qcScanItem' => route('qc.scan-item'),
                 'qcResiLookup' => route('qc.resi-lookup'),
                 'qcResiRecord' => route('qc.resi-record'),
+                'qcInstantQueue' => route('qc.instant-queue'),
             ],
         ]);
     }
